@@ -9,9 +9,11 @@ interface Props {
   event: Event;
   language: Language;
   isRTL: boolean;
+  /** Replaces the default blue pill, for headers with their own colors. The label then always shows. */
+  buttonStyle?: React.CSSProperties;
 }
 
-export function AddToCalendarButton({ event, language, isRTL }: Props) {
+export function AddToCalendarButton({ event, language, isRTL, buttonStyle }: Props) {
   const [open, setOpen] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -88,10 +90,11 @@ export function AddToCalendarButton({ event, language, isRTL }: Props) {
       <button
         ref={buttonRef}
         onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(v => !v); }}
-        className="flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full transition-colors text-white bg-blue-500 hover:bg-blue-600 whitespace-nowrap"
+        className={`flex items-center gap-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${buttonStyle ? 'px-4 py-1.5 border' : 'px-2 py-1 text-white bg-blue-500 hover:bg-blue-600'}`}
+        style={buttonStyle}
       >
         <CalendarPlus className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">{t.addToCalendar}</span>
+        <span className={buttonStyle ? '' : 'hidden sm:inline'}>{t.addToCalendar}</span>
       </button>
       {createPortal(dropdown, document.body)}
     </div>

@@ -7,7 +7,7 @@ import { Card } from './ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Calendar } from './ui/calendar';
 import { Language, useTranslation } from '../utils/i18n';
-import { getEventsByDate, getIsraelToday, getDescriptionShareLines } from '../data/events';
+import { getEventsByDate, getIsraelToday, getDescriptionShareLines, withoutSessionDetails } from '../data/events';
 import { EventDescription } from './EventDescription';
 import { useEvents } from '../context/EventsContext';
 import { format, addDays, subDays, parseISO, isToday } from 'date-fns';
@@ -26,7 +26,7 @@ export function DayView() {
   const { events: allEvents, loading, refetch } = useEvents();
   const admin = isAdmin();
   const canEdit = isAdminOrTranslator();
-  const displayEvents = canEdit ? allEvents : allEvents.filter(e => !!e.title?.[language]);
+  const displayEvents = withoutSessionDetails(canEdit ? allEvents : allEvents.filter(e => !!e.title?.[language]));
   const [addEventDate, setAddEventDate] = useState<string | null>(null);
   const [editEvent, setEditEvent] = useState<any>(null);
   const [deleteMenuId, setDeleteMenuId] = useState<string | null>(null);

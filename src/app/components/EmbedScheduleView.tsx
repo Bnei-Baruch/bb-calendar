@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useEvents } from '../context/EventsContext';
 import { getEventById } from '../data/events';
-import { isEmbedTheme, DEFAULT_EMBED_THEME } from '../data/embedThemes';
+import { isEmbedTheme, getEventTheme, DEFAULT_EMBED_THEME } from '../data/embedThemes';
 import { ConventionSchedule } from './ConventionSchedule';
 import type { Language } from '../utils/i18n';
 
@@ -16,7 +16,7 @@ export function EmbedScheduleView() {
   const lastHeightRef = useRef(0);
 
   const themeParam = searchParams.get('theme');
-  const theme = isEmbedTheme(themeParam) ? themeParam : DEFAULT_EMBED_THEME;
+  const theme = isEmbedTheme(themeParam) ? themeParam : (getEventTheme(eventId) ?? DEFAULT_EMBED_THEME);
 
   const langParam = searchParams.get('lang') as Language | null;
   const language: Language = langParam && SUPPORTED_LANGS.includes(langParam) ? langParam : 'he';

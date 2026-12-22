@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { ChevronLeft, ChevronRight, X, Pencil, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Language, useTranslation } from '../utils/i18n';
-import { getMonthEvents, getIsraelToday, Event } from '../data/events';
+import { getMonthEvents, getIsraelToday, withoutSessionDetails, Event } from '../data/events';
 import { useEvents } from '../context/EventsContext';
 import { isHoliday, isMemorialDay } from './HolidaysView';
 import { format, parseISO, eachDayOfInterval } from 'date-fns';
@@ -64,7 +64,7 @@ export function CalendarView() {
   const [editEvent, setEditEvent] = useState<Event | null>(null);
   const admin = isAdmin();
   const canEdit = isAdminOrTranslator();
-  const displayEvents = canEdit ? allEvents : allEvents.filter(e => !!e.title?.[language]);
+  const displayEvents = withoutSessionDetails(canEdit ? allEvents : allEvents.filter(e => !!e.title?.[language]));
 
   const monthEvents = getMonthEvents(displayEvents, currentYear, currentMonth + 1);
 

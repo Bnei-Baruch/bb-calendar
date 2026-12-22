@@ -5,9 +5,10 @@ import { he, enUS, ru, es } from 'date-fns/locale';
 import { BookOpen, Pencil, Trash2, Plus, Code2, Copy, Check, Calendar as CalendarIcon, Globe } from 'lucide-react';
 import { Event, getContainerSchedule, getEventTitle } from '../data/events';
 import { EventDescription } from './EventDescription';
-import { EMBED_THEMES, DEFAULT_EMBED_THEME, EmbedTheme } from '../data/embedThemes';
+import { EMBED_THEMES, DEFAULT_EMBED_THEME, EmbedTheme, getEventTheme, isCardsTheme } from '../data/embedThemes';
 import { Language, useTranslation } from '../utils/i18n';
 import { AddToCalendarButton } from './AddToCalendarButton';
+import { ScheduleCards } from './ScheduleCards';
 import '../../styles/embedTheme.css';
 
 const DATE_LOCALES: Partial<Record<Language, Locale>> = { he, en: enUS, ru, es };
@@ -161,10 +162,11 @@ export function ConventionSchedule({
     return () => observer.disconnect();
   }, [chrome]);
 
-  const pickedTheme = userPickedTheme ?? (chrome ? (appDarkMode ? 'dark' : DEFAULT_EMBED_THEME) : (theme ?? DEFAULT_EMBED_THEME));
+  const pickedTheme = userPickedTheme ?? (chrome ? getEventTheme(event.id) ?? (appDarkMode ? 'dark' : DEFAULT_EMBED_THEME) : (theme ?? DEFAULT_EMBED_THEME));
   const setPickedTheme = (id: EmbedTheme['id']) => setUserPickedTheme(id);
   const activeTheme = chrome ? pickedTheme : (theme ?? DEFAULT_EMBED_THEME);
 
+  const isCards = isCardsTheme(activeTheme);
   const isMultiDay = sortedDates.length > 1;
   const sessions = currentDate ? scheduleByDate[currentDate] ?? [] : [];
   const columnLabels = COLUMN_LABELS[language] ?? COLUMN_LABELS.en;
@@ -220,7 +222,68 @@ export function ConventionSchedule({
 
   return (
     <div className={`bb-embed ${(!chrome || isContainerType) ? 'px-4 py-4 sm:px-6 sm:py-6' : ''}`} data-embed-theme={activeTheme} dir={isRTL ? 'rtl' : 'ltr'}>
-      {isContainerType ? (
+      {isContainerType && isCards ? (
+        <>
+          <div className="rounded-3xl px-5 py-5 mb-4" style={{ background: 'var(--embed-card-head-bg)' }}>
+            <h2 className="text-2xl font-bold" style={{ color: 'var(--embed-card-head-fg)' }}>
+              {getEventTitle(event, language)}
+            </h2>
+            <div className="flex items-center justify-between gap-3 flex-wrap mt-1.5">
+              <div className="text-sm" style={{ color: 'var(--embed-card-head-sub)' }}>
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{formatDateRange(event.date, event.endDate)}</span>
+                {' · '}
+                {/* The label's fixed "(GMT+3)" is wrong in winter */}
+                {t.timezoneLabel.replace(/\s*\(GMT[^)]*\)/, '')}
+              </div>
+              <AddToCalendarButton
+                event={event}
+                language={language}
+                isRTL={isRTL}
+                buttonStyle={{ borderColor: 'var(--embed-card-head-fg)', color: 'var(--embed-card-head-fg)' }}
+              />
+            </div>
+            <div
+              className="h-1 w-36 rounded-full mt-2"
+              style={{ background: `linear-gradient(to ${isRTL ? 'left' : 'right'}, var(--embed-act-lesson), var(--embed-act-meal))` }}
+            />
+            {event.description?.[language] && (
+              <p className="text-sm max-w-prose whitespace-pre-line mt-3" style={{ color: 'var(--embed-card-head-sub)' }}>
+                {event.description[language]}
+              </p>
+            )}
+            {isMultiDay && (
+              <div className="flex gap-2 sm:gap-3 mt-5">
+                {sortedDates.map(date => {
+                  const active = date === currentDate;
+                  const d = new Date(`${date}T00:00:00`);
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      onClick={() => setActiveDate(date)}
+                      aria-pressed={active}
+                      className="flex-1 min-w-0 text-center px-1 py-3 rounded-2xl transition-colors"
+                      style={active
+                        ? { background: 'var(--embed-card-head-active-bg)', color: 'var(--embed-card-head-active-fg)' }
+                        : { background: 'var(--embed-card-head-tab)', color: 'var(--embed-card-head-sub)' }}
+                    >
+                      <div className="text-xs sm:text-sm">{format(d, 'EEEE', { locale })}</div>
+                      <div className="text-xs sm:text-lg font-bold mt-0.5 whitespace-nowrap" dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(d, 'dd.MM.yyyy')}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          {(shareButton || embedToggleButton || headerExtra) && (
+            <div className="flex items-center gap-2 flex-wrap mb-4">
+              {shareButton}
+              {embedToggleButton}
+              {headerExtra}
+            </div>
+          )}
+        </>
+      ) : isContainerType ? (
         <div className="flex items-start justify-between gap-4 flex-wrap mb-7">
           <div className="flex-1 min-w-[240px]">
             {chrome && (
@@ -319,7 +382,7 @@ export function ConventionSchedule({
 
       {children}
 
-      {isMultiDay && (
+      {isMultiDay && !(isCards && isContainerType) && (
         <div className="flex flex-wrap gap-3 p-4 mb-6 rounded-lg" style={{ background: 'var(--embed-bg-tabs)', border: '1px solid var(--embed-border)' }}>
           {sortedDates.map(date => {
             const active = date === currentDate;
@@ -342,7 +405,15 @@ export function ConventionSchedule({
         </div>
       )}
 
-      {!isMultiDay && currentDate && (
+      {isCards && currentDate && (
+        <h3 className="mb-3 px-1 font-bold text-lg" style={{ color: 'var(--embed-fg-heading)' }}>
+          {format(new Date(`${currentDate}T00:00:00`), 'EEEE', { locale })}
+          {', '}
+          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(new Date(`${currentDate}T00:00:00`), 'dd.MM.yyyy')}</span>
+        </h3>
+      )}
+
+      {!isMultiDay && !isCards && currentDate && (
         <div
           className="mb-6 px-7 py-4 rounded-lg font-bold text-lg"
           style={event.type === 'holiday'
@@ -416,6 +487,28 @@ export function ConventionSchedule({
                 </div>
               )}
             </div>
+          );
+        }
+
+        if (isCards) {
+          return (
+            <ScheduleCards
+              sessions={sessions}
+              language={language}
+              renderActions={sessionActions}
+              renderBadge={session => {
+                const scopeStyle = getScopeStyle(session.scope);
+                const scopeLabel = getScopeLabel(session.scope, language);
+                return scopeStyle && scopeLabel && (
+                  <span
+                    className="px-2.5 py-0.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap"
+                    style={{ background: scopeStyle.badgeBg, color: scopeStyle.badgeText }}
+                  >
+                    {scopeLabel}
+                  </span>
+                );
+              }}
+            />
           );
         }
 

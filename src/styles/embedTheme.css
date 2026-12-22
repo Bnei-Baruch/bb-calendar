@@ -168,6 +168,90 @@
   --embed-row-ten: rgba(167, 139, 250, .06);
 }
 
+/* Card layout colors, built from each theme's own tokens. A theme may override them. */
+.bb-embed {
+  --embed-card-bg: var(--embed-bg);
+  --embed-card-time: var(--embed-fg-heading);
+  --embed-card-detail-fg: var(--embed-fg);
+  --embed-card-detail-time: var(--embed-fg-link);
+  --embed-card-break-bg: var(--embed-bg-subtle);
+  --embed-card-head-bg: var(--embed-fg-heading);
+  --embed-card-head-fg: #ffffff;
+  --embed-card-head-sub: #e5e7eb;
+  --embed-card-head-tab: rgba(255, 255, 255, .12);
+  --embed-card-head-active-bg: var(--embed-accent);
+  --embed-card-head-active-fg: var(--embed-btn-ink);
+  --embed-act-lesson: var(--embed-accent);
+  --embed-act-gathering: var(--embed-fg-heading);
+  --embed-act-meal: #f59e0b;
+  --embed-act-ten: #8b5cf6;
+  --embed-act-event: var(--embed-border-strong);
+}
+
+/* The dark theme's heading color is light, so it cannot be the header background. */
+.bb-embed[data-embed-theme='dark'] {
+  --embed-card-bg: #1f2937;
+  --embed-card-head-bg: #0b1220;
+  --embed-card-head-active-bg: var(--embed-tab-active-bg);
+  --embed-card-head-active-fg: var(--embed-tab-active-fg);
+}
+
+/* The neutral theme's page and surface are both near white, so cards need a visible fill. */
+.bb-embed[data-embed-theme='neutral'] {
+  --embed-card-bg: var(--embed-bg-subtle);
+}
+
+/* "One Place" convention, February 2027. Colors from the Events Department proposal.
+   The --embed-card-* / --embed-act-* tokens are only used by the cards layout. */
+.bb-embed[data-embed-theme='oneplace'] {
+  --embed-bg: #fbf8f3;
+  --embed-bg-surface: #fbf8f3;
+  --embed-bg-subtle: #f1ece2;
+  --embed-bg-muted: #fff1d6;
+  --embed-bg-tabs: #f1ece2;
+  --embed-fg: #23274a;
+  --embed-fg-muted: #5e586c;
+  --embed-fg-subtle: #5e586c;
+  --embed-fg-heading: #23274a;
+  --embed-fg-link: #b8560c;
+  --embed-fg-link-hover: #8f4209;
+  --embed-btn-ink: #ffffff;
+  --embed-border: #e6dfd2;
+  --embed-border-strong: #d3c9b7;
+  --embed-accent: #b8560c;
+  --embed-tab-active-bg: #f89f0d;
+  --embed-tab-active-fg: #23274a;
+  --embed-tab-active-sub: #23274a;
+  --embed-cat-global: #f89f0d;
+  --embed-pill-global-bg: #fff1d6;
+  --embed-pill-global-fg: #b8560c;
+  --embed-row-global: #ffffff;
+  --embed-cat-local: #64748b;
+  --embed-pill-local-bg: #e2e8f0;
+  --embed-pill-local-fg: #334155;
+  --embed-row-local: #ffffff;
+  --embed-cat-ten: #23274a;
+  --embed-pill-ten-bg: #e5e6ef;
+  --embed-pill-ten-fg: #23274a;
+  --embed-row-ten: #ffffff;
+  --embed-card-bg: #ffffff;
+  --embed-card-time: #f25a19;
+  --embed-card-detail-fg: #3d3a52;
+  --embed-card-detail-time: #b8560c;
+  --embed-card-break-bg: #f1ece2;
+  --embed-card-head-bg: #23274a;
+  --embed-card-head-fg: #f8da1c;
+  --embed-card-head-sub: #e8e4f0;
+  --embed-card-head-tab: #2d3158;
+  --embed-card-head-active-bg: #f89f0d;
+  --embed-card-head-active-fg: #23274a;
+  --embed-act-lesson: #f25a19;
+  --embed-act-gathering: #f89f0d;
+  --embed-act-meal: #f8da1c;
+  --embed-act-ten: #23274a;
+  --embed-act-event: #fbc46a;
+}
+
 .bb-embed {
   background: var(--embed-bg-surface);
   color: var(--embed-fg);

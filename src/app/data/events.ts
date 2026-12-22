@@ -1,4 +1,5 @@
 import type { Language } from '../utils/i18n';
+import { getEventTheme, isCardsTheme } from './embedThemes';
 
 export type EventType = 'regular' | 'conference' | 'holiday' | 'special';
 
@@ -92,6 +93,55 @@ export function getContainerSchedule(allEvents: Event[], event: Event): Record<s
   });
 
   return byDate;
+}
+
+/** Minutes from midnight; an end before the start is past midnight. Null for timeless events. */
+function getTimeRange(event: Event): { start: number; end: number } | null {
+  if (!event.startTime || !event.endTime || event.startTime === event.endTime) return null;
+  const start = toMinutes(event.startTime);
+  const end = toMinutes(event.endTime);
+  return { start, end: end < start ? end + 24 * 60 : end };
+}
+
+/** True when `inner` runs inside the longer `outer`. The same hours are two parallel events, not a detail. */
+function isInside(inner: Event, outer: Event): boolean {
+  if (inner.id === outer.id || inner.date !== outer.date || inner.parentId !== outer.parentId) return false;
+  if (inner.scope && inner.scope !== outer.scope) return false;
+  const a = getTimeRange(inner);
+  const b = getTimeRange(outer);
+  return !!a && !!b && a.start >= b.start && a.end <= b.end && a.end - a.start < b.end - b.start;
+}
+
+export interface SessionWithDetails {
+  session: Event;
+  details: Event[];
+}
+
+/** Folds sessions that run inside a longer session of the same day into that session's details. */
+export function groupSessionDetails(sessions: Event[]): SessionWithDetails[] {
+  const groups = sessions
+    .filter(s => !sessions.some(other => isInside(s, other)))
+    .map(session => ({ session, details: [] as Event[] }));
+  sessions.forEach(s => {
+    if (groups.some(g => g.session.id === s.id)) return;
+    groups.find(g => isInside(s, g.session))?.details.push(s);
+  });
+  return groups;
+}
+
+/** Drops the detail events of conventions shown as cards, for views that list a whole day. */
+export function withoutSessionDetails(allEvents: Event[]): Event[] {
+  const byDay = new Map<string, Event[]>();
+  allEvents.forEach(e => {
+    const theme = getEventTheme(e.parentId);
+    if (!theme || !isCardsTheme(theme)) return;
+    const key = `${e.parentId}|${e.date}`;
+    byDay.set(key, [...(byDay.get(key) || []), e]);
+  });
+  if (!byDay.size) return allEvents;
+  return allEvents.filter(e =>
+    !(byDay.get(`${e.parentId}|${e.date}`) || []).some(other => isInside(e, other))
+  );
 }
 
 export function getMonthEvents(allEvents: Event[], year: number, month: number): Map<string, Event[]> {

@@ -11,6 +11,7 @@
 
 import pg from 'pg';
 import { gcalCreate, gcalUpdate } from '../server/gcal.js';
+import { foldsDetails, isInside } from '../server/sessionDetails.js';
 
 const { Pool, types } = pg;
 types.setTypeParser(1082, v => v);
@@ -35,9 +36,18 @@ async function main() {
     ? `(recurrence_id IS NULL OR id = recurrence_id) AND private = FALSE`
     : `(recurrence_id IS NULL OR id = recurrence_id) AND private = FALSE AND gcal_event_ids IS NULL`;
 
-  const { rows } = await pool.query(
+  const { rows: candidates } = await pool.query(
     `SELECT * FROM events WHERE ${condition} ORDER BY date`
   );
+
+  // Details of a longer event in the same convention are not calendar entries of their own
+  const { rows: sessions } = await pool.query('SELECT * FROM events WHERE parent_id IS NOT NULL');
+  const toSession = r => ({
+    id: r.id, date: r.date.slice(0, 10), parentId: r.parent_id, scope: r.scope || undefined,
+    startTime: r.start_time, endTime: r.end_time,
+  });
+  const rows = candidates.filter(r => !foldsDetails(r.parent_id)
+    || !sessions.some(s => s.parent_id === r.parent_id && isInside(toSession(r), toSession(s))));
 
   console.log(`Events to sync: ${rows.length}`);
   if (DRY_RUN) {

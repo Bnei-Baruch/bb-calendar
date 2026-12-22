@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { pool, getDbEvents, getDbEventById, rowToEvent } from './db.js';
 import { requireAdmin, requireAdminOrTranslator, isTranslatorRole } from './auth.js';
 import { gcalCreate, gcalUpdate, gcalDelete, gcalUpdateUntil, gcalDeleteInstance } from './gcal.js';
+import { foldsDetails, isInside } from './sessionDetails.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -135,19 +136,39 @@ function isGcalChild(event) {
   return event.recurrenceId && event.id !== event.recurrenceId;
 }
 
+async function removeFromGcal(event) {
+  if (!event.gcalEventIds) return;
+  await gcalDelete(event.gcalEventIds);
+  await pool.query('UPDATE events SET gcal_event_ids=NULL WHERE id=$1', [event.id]);
+}
+
+/** In a convention that folds details, only the outer events go to Google Calendar.
+    Resolves to true when `event` is a detail; also removes details that `event` now covers. */
+async function skipDetailInGcal(event) {
+  if (!foldsDetails(event.parentId)) return false;
+  const { rows } = await pool.query('SELECT * FROM events WHERE parent_id=$1 AND date=$2', [event.parentId, event.date]);
+  const siblings = rows.map(rowToEvent);
+  for (const s of siblings) if (isInside(s, event)) await removeFromGcal(s);
+  if (!siblings.some(s => isInside(event, s))) return false;
+  await removeFromGcal(event);
+  return true;
+}
+
 function syncGcalCreate(event) {
   if (event.private || isGcalChild(event)) return;
-  gcalCreate(event)
+  skipDetailInGcal(event)
+    .then(skip => skip ? null : gcalCreate(event))
     .then(ids => { if (ids) pool.query('UPDATE events SET gcal_event_ids=$1 WHERE id=$2', [ids, event.id]); })
     .catch(err => console.error('[gcal] create failed:', err.message));
 }
 
 function syncGcalUpdate(event) {
   if (isGcalChild(event)) return;
-  const action = event.gcalEventIds
-    ? gcalUpdate(event, event.gcalEventIds)
-    : gcalCreate(event);
-  action
+  skipDetailInGcal(event)
+    .then(skip => {
+      if (skip) return null;
+      return event.gcalEventIds ? gcalUpdate(event, event.gcalEventIds) : gcalCreate(event);
+    })
     .then(ids => { if (ids) pool.query('UPDATE events SET gcal_event_ids=$1 WHERE id=$2', [ids, event.id]); })
     .catch(err => console.error('[gcal] update failed:', err.message));
 }
@@ -1051,6 +1072,13 @@ router.post('/events/import-sheets', async (req, res) => {
 
     let created = 0, updated = 0;
 
+    // How many rows share a date and start time: an activity and its first detail usually do
+    const slotCount = new Map();
+    for (const cols of dataRows) {
+      const slot = `${(cols[0] || '').trim()}|${(cols[1] || '').trim()}`;
+      slotCount.set(slot, (slotCount.get(slot) || 0) + 1);
+    }
+
     for (const cols of dataRows) {
       const dateRaw  = (cols[0] || '').trim();
       const startTime = (cols[1] || '').trim();
@@ -1067,11 +1095,15 @@ router.post('/events/import-sheets', async (req, res) => {
 
       const titles = await enrichTitles(rawTitles, templates);
 
-      // Upsert by (parentId, date, startTime)
-      const { rows: existing } = await pool.query(
-        `SELECT id FROM events WHERE parent_id=$1 AND date=$2 AND start_time=$3`,
+      // Upsert by (parentId, date, startTime, endTime). When only the end time differs, it is the same
+      // event with new hours, unless the slot holds several events; then it is a new one.
+      const { rows: sameStart } = await pool.query(
+        `SELECT id, end_time FROM events WHERE parent_id=$1 AND date=$2 AND start_time=$3`,
         [parentId, date, startTime]
       );
+      const exact = sameStart.filter(e => e.end_time === endTime);
+      const singleSlot = sameStart.length === 1 && slotCount.get(`${dateRaw}|${startTime}`) === 1;
+      const existing = exact.length ? exact : (singleSlot ? sameStart : []);
       if (existing.length) {
         await pool.query(
           `UPDATE events SET titles = titles || $1::jsonb, end_time=$2 WHERE id=$3`,
