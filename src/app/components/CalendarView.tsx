@@ -145,7 +145,14 @@ export function CalendarView() {
       .filter(Boolean) as { event: Event; colIndex: number }[];
   };
 
-  const getEventsForDay = (day: number): Event[] => getAllEventsForDay(day).filter(e => !isHoliday(e)).slice(0, 3);
+  /** Wide screens list every event, holidays first. Narrow ones show holidays as bars, three events and "+N". */
+  const getEventsForDay = (day: number): { event: Event; wideOnly: boolean }[] => {
+    const all = getAllEventsForDay(day);
+    return [
+      ...all.filter(isHoliday).map(event => ({ event, wideOnly: true })),
+      ...all.filter(e => !isHoliday(e)).map((event, i) => ({ event, wideOnly: i >= 3 })),
+    ];
+  };
   const getMoreEventsCount = (day: number): number => Math.max(0, getAllEventsForDay(day).filter(e => !isHoliday(e)).length - 3);
 
   const israelToday = getIsraelToday();
@@ -164,6 +171,10 @@ export function CalendarView() {
       default:           return 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700';
     }
   };
+
+  const getHolidayColor = (event: Event): string => isMemorialDay(event)
+    ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100'
+    : 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100';
 
   const getMultiDayEventsForWeek = (week: (number | null)[]) => {
     const weekStart = week.find(d => d !== null);
@@ -295,6 +306,10 @@ export function CalendarView() {
                 }
                 return multiCount;
               };
+              // Bars sit at fixed rows of the week, so a cell leaves room down to the lowest bar that crosses it
+              const getBarRowsForCell = (dayIndex: number) =>
+                multiDayEventsInWeek.reduce((rows, item, barIndex) =>
+                  dayIndex >= item.startCol && dayIndex < item.startCol + item.span ? barIndex + 1 : rows, 0);
               return (
                 <div key={weekIndex} className="border-b border-gray-200 dark:border-gray-700 last:border-b-0 relative">
                   {/* Multi-day event bars */}
@@ -330,10 +345,9 @@ export function CalendarView() {
                     );
                   })}
 
-                  {/* Single-day holiday bars — all at the same vertical level */}
+                  {/* Single-day holiday bars — all at the same vertical level (wide screens list holidays inside the day) */}
                   {singleDayHolidaysInWeek.map((item, idx) => {
                     const barIndex = multiDayEventsInWeek.length; // same row for all
-                    const memorial = isMemorialDay(item.event);
                     const leftPct = (item.colIndex / 7) * 100;
                     const widthPct = (1 / 7) * 100;
                     return (
@@ -342,10 +356,8 @@ export function CalendarView() {
                         onClick={(e) => { e.stopPropagation(); handleEventClick(item.event.id, e); }}
                         className={`
                           absolute cursor-pointer hover:opacity-90 transition-opacity z-10
-                          h-6 flex items-center px-2 text-xs font-semibold rounded-md
-                          ${memorial
-                            ? 'bg-sky-200 dark:bg-sky-800/60 text-sky-900 dark:text-sky-100'
-                            : 'bg-amber-200 dark:bg-amber-800/60 text-amber-900 dark:text-amber-100'}
+                          h-6 flex lg:hidden items-center px-2 text-xs font-semibold rounded-md
+                          ${getHolidayColor(item.event)}
                         `}
                         style={{
                           top: `${44 + barIndex * 28}px`,
@@ -398,15 +410,20 @@ export function CalendarView() {
 
                               {/* Spacer for bars affecting this cell */}
                               {day && getSpacerBarsForCell(day, dayIndex) > 0 && (
-                                <div style={{ height: `${12 + getSpacerBarsForCell(day, dayIndex) * 28}px` }} />
+                                <div className="lg:hidden" style={{ height: `${12 + getSpacerBarsForCell(day, dayIndex) * 28}px` }} />
+                              )}
+                              {getBarRowsForCell(dayIndex) > 0 && (
+                                <div className="hidden lg:block shrink-0" style={{ height: `${12 + getBarRowsForCell(dayIndex) * 28}px` }} />
                               )}
 
                               <div className="flex-1 space-y-1 overflow-hidden">
-                                {getEventsForDay(day).map((event) => (
+                                {getEventsForDay(day).map(({ event, wideOnly }) => (
                                   <div
                                     key={event.id}
                                     onClick={(e) => handleEventClick(event.id, e)}
-                                    className={`group/ev text-xs p-1 rounded border cursor-pointer hover:opacity-80 transition-opacity ${getEventColor(event)} truncate`}
+                                    className={`group/ev lg:relative text-xs p-1 rounded border cursor-pointer hover:opacity-80 transition-opacity truncate lg:whitespace-normal lg:break-words
+                                      ${isHoliday(event) ? `${getHolidayColor(event)} border-transparent font-semibold` : getEventColor(event)}
+                                      ${wideOnly ? 'hidden lg:block' : ''}`}
                                     dir={isRTL ? 'rtl' : 'ltr'}
                                     title={event.description?.[language]}
                                   >
@@ -420,7 +437,7 @@ export function CalendarView() {
                                       <span className="ml-1 opacity-40" title="Recurring">🔁</span>
                                     )}
                                     {canEdit && event._db && (
-                                      <span className="inline-flex items-center gap-0.5 opacity-0 group-hover/ev:opacity-100 transition-opacity ml-1">
+                                      <span className="inline-flex lg:hidden lg:group-hover/ev:inline-flex items-center gap-0.5 opacity-0 group-hover/ev:opacity-100 transition-opacity ml-1 lg:ml-0 lg:absolute lg:top-0.5 lg:end-0.5 lg:rounded lg:bg-white lg:dark:bg-gray-800 lg:text-gray-700 lg:dark:text-gray-200 lg:shadow">
                                         <button
                                           onClick={e => { e.stopPropagation(); setEditEvent(event); }}
                                           className="w-5 h-5 flex items-center justify-center rounded hover:text-blue-600 transition-colors"
@@ -442,7 +459,7 @@ export function CalendarView() {
                                 ))}
                                 {getMoreEventsCount(day) > 0 && (
                                   <div
-                                    className={`text-xs text-blue-600 dark:text-blue-400 font-semibold cursor-pointer hover:underline ${isRTL ? 'text-right' : 'text-left'}`}
+                                    className={`lg:hidden text-xs text-blue-600 dark:text-blue-400 font-semibold cursor-pointer hover:underline ${isRTL ? 'text-right' : 'text-left'}`}
                                     onClick={(e) => { e.stopPropagation(); setPopupDay(day); }}
                                   >
                                     +{getMoreEventsCount(day)} {language === 'he' ? 'נוספים' : language === 'en' ? 'more' : language === 'ru' ? 'еще' : 'más'}
