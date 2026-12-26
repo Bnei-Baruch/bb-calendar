@@ -100,11 +100,11 @@ export function ScheduleCards({ sessions, language, renderActions, renderBadge }
             return (
               <div
                 key={session.id}
-                className="flex items-center justify-between gap-3 px-5 py-3.5 rounded-2xl font-semibold group/session"
+                className="flex items-center gap-3 px-5 py-3.5 rounded-2xl font-semibold group/session"
                 style={{ background: 'var(--embed-card-break-bg)', color: 'var(--embed-fg-muted)' }}
               >
-                <span className="flex items-center gap-2 flex-wrap">{title}{renderActions(session)}</span>
                 <TimeRange event={session} color="var(--embed-fg-muted)" />
+                <span className="flex items-center gap-2 flex-wrap">{title}{renderActions(session)}</span>
               </div>
             );
           }
