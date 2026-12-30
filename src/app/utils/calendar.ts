@@ -1,4 +1,4 @@
-import { Event } from '../data/events';
+import { Event, getEventTitle, rawEvent } from '../data/events';
 import { Language } from './i18n';
 
 function escapeICS(str: string): string {
@@ -12,7 +12,7 @@ function nextDayStr(dateStr: string): string {
 }
 
 export function generateICS(event: Event, language: Language): string {
-  const title = event.title[language] || event.title.en;
+  const title = getEventTitle(event, language);
   const description = event.description?.[language] || '';
   const location = event.location || '';
   const uid = `${event.id}@events.kli.one`;
@@ -36,6 +36,18 @@ export function generateICS(event: Event, language: Language): string {
   if (location) lines.push(`LOCATION:${escapeICS(location)}`);
   lines.push('END:VEVENT', 'END:VCALENDAR');
   return lines.join('\r\n');
+}
+
+/** For private events: the server does not hand them out by link, so the file is made here. */
+export function downloadICS(event: Event, language: Language): void {
+  const url = URL.createObjectURL(new Blob([generateICS(rawEvent(event), language)], { type: 'text/calendar;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${event.id}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function getICSUrl(event: Event, language: Language): string {

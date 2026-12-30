@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { pool, getDbEvents, getDbEventById, rowToEvent } from './db.js';
-import { requireAdmin, requireAdminOrTranslator, isTranslatorRole } from './auth.js';
+import { requireAdmin, requireAdminOrTranslator, isTranslatorRole, canSeePrivate } from './auth.js';
 import { gcalCreate, gcalUpdate, gcalDelete, gcalUpdateUntil, gcalDeleteInstance } from './gcal.js';
 import { foldsDetails, isInside } from './sessionDetails.js';
 
@@ -162,8 +162,18 @@ function syncGcalCreate(event) {
     .catch(err => console.error('[gcal] create failed:', err.message));
 }
 
+/** One date of a public series that became private: the series stays in Google Calendar, this date leaves it. */
+function hideGcalOccurrence(event) {
+  pool.query('SELECT gcal_event_ids FROM events WHERE id=$1', [event.recurrenceId])
+    .then(({ rows }) => gcalDeleteInstance(rows[0]?.gcal_event_ids, event.date))
+    .catch(err => console.error('[gcal] hide occurrence failed:', err.message));
+}
+
 function syncGcalUpdate(event) {
-  if (isGcalChild(event)) return;
+  if (isGcalChild(event)) {
+    if (event.private) hideGcalOccurrence(event);
+    return;
+  }
   skipDetailInGcal(event)
     .then(skip => {
       if (skip) return null;
@@ -192,7 +202,7 @@ router.get('/events', requireAdmin, async (req, res) => {
 router.get('/events/:id', requireAdminOrTranslator, async (req, res) => {
   try {
     const event = await getDbEventById(req.params.id);
-    if (!event) return res.status(404).json({ error: 'Not found' });
+    if (!event || (event.private && !canSeePrivate(req))) return res.status(404).json({ error: 'Not found' });
     res.json(event);
   } catch (err) {
     res.status(500).json({ error: err.message });
