@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { ChevronLeft, ChevronRight, X, Pencil, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -6,6 +6,8 @@ import { Language, useTranslation } from '../utils/i18n';
 import { getMonthEvents, getIsraelToday, withoutSessionDetails, Event } from '../data/events';
 import { useEvents } from '../context/EventsContext';
 import { isHoliday, isMemorialDay } from './HolidaysView';
+import { CALENDAR_KINDS, KIND_COLORS, KIND_LABELS, getCalendarKind } from '../data/calendarKinds';
+import { JewishTime, fetchJewishTimes, getJewishTimeLabel, JEWISH_TIME_HINT } from '../data/jewishTimes';
 import { format, parseISO, eachDayOfInterval } from 'date-fns';
 import { isAdmin, isAdminOrTranslator } from '../admin/AdminGuard';
 import { AddEventModal } from '../admin/AddEventModal';
@@ -60,6 +62,13 @@ export function CalendarView() {
   const [currentYear, setCurrentYear] = useState(() => parseInt(getIsraelToday().slice(0, 4)));
   const [currentMonth, setCurrentMonth] = useState(() => parseInt(getIsraelToday().slice(5, 7)) - 1);
   const [popupDay, setPopupDay] = useState<number | null>(null);
+  // Empty for whoever may not see private events. Only this view shows them.
+  const [jewishTimes, setJewishTimes] = useState<JewishTime[]>([]);
+  useEffect(() => {
+    let current = true;
+    fetchJewishTimes(currentYear).then(times => { if (current) setJewishTimes(times); });
+    return () => { current = false; };
+  }, [currentYear]);
   const [addEventDate, setAddEventDate] = useState<string | null>(null);
   const [editEvent, setEditEvent] = useState<Event | null>(null);
   const admin = isAdmin();
@@ -155,6 +164,16 @@ export function CalendarView() {
   };
   const getMoreEventsCount = (day: number): number => Math.max(0, getAllEventsForDay(day).filter(e => !isHoliday(e)).length - 3);
 
+  /** Staff-only times of the day. A holiday the calendar already shows is not named twice. */
+  const getJewishTimesForDay = (day: number): JewishTime[] => {
+    const dateStr = format(new Date(currentYear, currentMonth, day), 'yyyy-MM-dd');
+    // Titles are typed by hand, so compare without yod and vav ("כפור" is "כיפור")
+    const plain = (s: string) => s.replace(/[יו]/g, '');
+    const isNamed = (family: string) => displayEvents.some(e =>
+      isHoliday(e) && e.date <= dateStr && (e.endDate || e.date) >= dateStr && plain(e.title.he || '').includes(plain(family)));
+    return jewishTimes.filter(item => item.date === dateStr && !(item.family && isNamed(item.family)));
+  };
+
   const israelToday = getIsraelToday();
   const isToday = (day: number | null): boolean => {
     if (!day) return false;
@@ -165,11 +184,9 @@ export function CalendarView() {
   const isCurrentMonth = currentMonth === parseInt(israelToday.slice(5, 7)) - 1 && currentYear === parseInt(israelToday.slice(0, 4));
 
   const getEventColor = (event: Event | MultiDayEvent): string => {
-    switch (event.type) {
-      case 'conference': return 'bg-purple-500 text-white border-purple-600';
-      case 'holiday':    return 'bg-green-500 text-white border-green-600';
-      default:           return 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700';
-    }
+    if (event.type === 'holiday') return 'bg-green-500 text-white border-green-600';
+    const kind = getCalendarKind(event);
+    return kind ? KIND_COLORS[kind] : 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700';
   };
 
   const getHolidayColor = (event: Event): string => isMemorialDay(event)
@@ -416,6 +433,19 @@ export function CalendarView() {
                                 <div className="hidden lg:block shrink-0" style={{ height: `${12 + getBarRowsForCell(dayIndex) * 28}px` }} />
                               )}
 
+                              {getJewishTimesForDay(day).map(item => (
+                                <div
+                                  key={item.id}
+                                  className={`text-[10px] sm:text-xs leading-tight mb-1 break-words text-gray-600 dark:text-gray-300 ${item.kind === 'name' ? 'font-semibold' : ''}`}
+                                  dir={isRTL ? 'rtl' : 'ltr'}
+                                  title={item.time && (JEWISH_TIME_HINT[language] ?? JEWISH_TIME_HINT.en)}
+                                >
+                                  {getJewishTimeLabel(item, language)}
+                                  {item.time && <> <span className="font-semibold whitespace-nowrap" dir="ltr">{item.time}</span></>}
+                                  <span className="ms-1 opacity-60">🔒</span>
+                                </div>
+                              ))}
+
                               <div className="flex-1 space-y-1 overflow-hidden">
                                 {getEventsForDay(day).map(({ event, wideOnly }) => (
                                   <div
@@ -476,6 +506,16 @@ export function CalendarView() {
               );
             })}
           </div>
+        </div>
+
+        {/* What the colors mean */}
+        <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3 px-1 text-xs sm:text-sm text-gray-600 dark:text-gray-300">
+          {CALENDAR_KINDS.map(kind => (
+            <span key={kind} className="inline-flex items-center gap-2">
+              <span className={`w-3.5 h-3.5 rounded border shrink-0 ${KIND_COLORS[kind]}`} />
+              {KIND_LABELS[kind][language] ?? KIND_LABELS[kind].en}
+            </span>
+          ))}
         </div>
       </div>
 

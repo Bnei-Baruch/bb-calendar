@@ -10,6 +10,7 @@ import { Api } from 'telegram';
 import { initDb, getDbEvents } from './server/db.js';
 import { extractUser, canSeePrivate } from './server/auth.js';
 import adminRoutes from './server/adminRoutes.js';
+import { getJewishTimes } from './server/jewishTimes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -211,9 +212,22 @@ app.get('/api/events/today', async (req, res) => {
   }
 });
 
+// Shabbat, holiday and fast times, for whoever may see private events. Everyone else gets an empty list.
+app.get('/api/jewish-times/:year', (req, res) => {
+  const year = Number(req.params.year);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return res.status(400).json({ error: 'Invalid year' });
+  if (!canSeePrivate(req)) return res.json([]);
+  try {
+    res.json(getJewishTimes(year));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/ics/:eventId', async (req, res) => {
   try {
-    const dbEvents = await getDbEvents(true);
+    // The link is opened without a token, so a private event is not found here; the site builds its file itself
+    const dbEvents = await getDbEvents(canSeePrivate(req));
     const event = dbEvents.find(e => e.id === req.params.eventId);
     if (!event) return res.status(404).send('Event not found');
 
