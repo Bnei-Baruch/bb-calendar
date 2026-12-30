@@ -5,7 +5,7 @@ import { ArrowRight, Calendar, MapPin, Share2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Language, useTranslation } from '../utils/i18n';
-import { getEventById, getContainerSchedule, getDescriptionShareLines } from '../data/events';
+import { getEventById, getContainerSchedule, getConventionOn, getDescriptionShareLines, getEventTitle, getWeekSource, isWeekEvent } from '../data/events';
 import { useEvents } from '../context/EventsContext';
 import { isAdmin, isAdminOrTranslator } from '../admin/AdminGuard';
 import { adminApi } from '../admin/adminApi';
@@ -48,7 +48,7 @@ export function EventDetail() {
   const isMultiDay = !!(event?.endDate && event.endDate !== event.date);
 
   // Collect all events within the date range, grouped by day (works for both single and multi-day)
-  const eventsByDate: Record<string, typeof allEvents> = event ? getContainerSchedule(allEvents, event) : {};
+  const eventsByDate: Record<string, typeof allEvents> = event ? getContainerSchedule(getWeekSource(allEvents, event, language, canEdit), event) : {};
   const sortedDates = Object.keys(eventsByDate).sort();
 
   if (!event) {
@@ -64,7 +64,8 @@ export function EventDetail() {
     );
   }
 
-  const isContainerType = event.type === 'conference' || event.type === 'holiday';
+  const isWeek = isWeekEvent(event.id);
+  const isContainerType = isWeek || event.type === 'conference' || event.type === 'holiday';
 
   const formatDateByLanguage = (dateStr: string) => {
     const [y, mo, da] = dateStr.split('-').map(Number);
@@ -131,6 +132,8 @@ export function EventDetail() {
   };
 
   const buildScheduleText = () => {
+    // A whole week is too long for a share link, so it shares the page itself
+    if (isWeek) return [`*${getEventTitle(event, language)}*`, getEventDateRange(), '', `https://events.kli.one/event/${event.id}`].join('\n');
     const appTitle = { he: 'לוח אירועים', en: 'Events Calendar', ru: 'Календарь событий', es: 'Calendario de Eventos' }[language];
     const siteLabel = { he: 'לאתר לוח אירועים', en: 'Events Calendar website', ru: 'Сайт календаря событий', es: 'Sitio web del calendario de eventos' }[language];
     const lines: string[] = [`*${appTitle}*`, `*${event.title[language]}*`, ''];
@@ -145,10 +148,10 @@ export function EventDetail() {
       const dateEvents = [...eventsByDate[date]].sort((a, b) => toMin(a.startTime) - toMin(b.startTime));
       const timeless = dateEvents.filter(e => !e.startTime || !e.endTime || e.startTime === e.endTime);
       const timed = dateEvents.filter(e => e.startTime && e.endTime && e.startTime !== e.endTime);
-      timeless.forEach(e => { lines.push(e.title[language]); lines.push(...getDescriptionShareLines(e, language)); });
+      timeless.forEach(e => { lines.push(getEventTitle(e, language)); lines.push(...getDescriptionShareLines(e, language)); });
       timed.forEach(e => {
         const time = `${padTime(e.startTime)} - ${padTime(e.endTime)}`;
-        lines.push(`${time}  ${e.title[language]}`);
+        lines.push(`${time}  ${getEventTitle(e, language)}`);
         lines.push(...getDescriptionShareLines(e, language));
       });
     });
@@ -292,7 +295,7 @@ export function EventDetail() {
                   await adminApi.deleteEvent(evt.id);
                   refetch();
                 }}
-                headerExtra={admin && isContainerType && (
+                headerExtra={admin && isContainerType && !isWeek && (
                   <button
                     onClick={() => { setImportOpen(v => !v); setImportResult(''); }}
                     className="text-xs font-semibold px-3 py-1.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors whitespace-nowrap"
@@ -358,7 +361,7 @@ export function EventDetail() {
       {addDate && (
         <AddEventModal
           date={addDate}
-          parentId={event.id}
+          parentId={isWeek ? getConventionOn(allEvents, addDate)?.id : event.id}
           onClose={() => setAddDate(null)}
           onSaved={() => { setAddDate(null); refetch(); }}
         />

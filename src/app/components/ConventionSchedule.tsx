@@ -3,12 +3,13 @@ import { format } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { he, enUS, ru, es } from 'date-fns/locale';
 import { BookOpen, Pencil, Trash2, Plus, Code2, Copy, Check, Calendar as CalendarIcon, Globe } from 'lucide-react';
-import { Event, getContainerSchedule, getEventTitle } from '../data/events';
+import { Event, getContainerSchedule, getEventTitle, getWeekSource, isWeekEvent } from '../data/events';
 import { EventDescription } from './EventDescription';
 import { EMBED_THEMES, DEFAULT_EMBED_THEME, EmbedTheme, getEventTheme, isCardsTheme } from '../data/embedThemes';
 import { Language, useTranslation } from '../utils/i18n';
 import { AddToCalendarButton } from './AddToCalendarButton';
 import { ScheduleCards } from './ScheduleCards';
+import { WeekDays } from './WeekDays';
 import '../../styles/embedTheme.css';
 
 const DATE_LOCALES: Partial<Record<Language, Locale>> = { he, en: enUS, ru, es };
@@ -137,12 +138,15 @@ export function ConventionSchedule({
   const t = useTranslation(language);
   const isRTL = language === 'he';
   const locale = DATE_LOCALES[language] ?? enUS;
-  const isContainerType = event.type === 'conference' || event.type === 'holiday';
+  const isWeek = isWeekEvent(event.id);
+  const isContainerType = isWeek || event.type === 'conference' || event.type === 'holiday';
   const typeLabel = event.type === 'conference'
     ? (language === 'he' ? 'כנס' : 'Conference')
     : (language === 'he' ? 'חג' : 'Holiday');
 
-  const scheduleByDate = useMemo(() => getContainerSchedule(allEvents, event), [allEvents, event]);
+  const scheduleByDate = useMemo(() => getContainerSchedule(
+    getWeekSource(allEvents, event, language, !!canEdit), event,
+  ), [allEvents, event, canEdit, language]);
   const sortedDates = useMemo(() => Object.keys(scheduleByDate).sort(), [scheduleByDate]);
   const [activeDate, setActiveDate] = useState(sortedDates[0] ?? '');
   const currentDate = sortedDates.includes(activeDate) ? activeDate : sortedDates[0];
@@ -168,7 +172,9 @@ export function ConventionSchedule({
 
   const isCards = isCardsTheme(activeTheme);
   const isMultiDay = sortedDates.length > 1;
-  const sessions = currentDate ? scheduleByDate[currentDate] ?? [] : [];
+  const sessions = isWeek
+    ? sortedDates.flatMap(date => scheduleByDate[date])
+    : currentDate ? scheduleByDate[currentDate] ?? [] : [];
   const columnLabels = COLUMN_LABELS[language] ?? COLUMN_LABELS.en;
 
   const embedUrl = `https://events.kli.one/embed/${event.id}?theme=${pickedTheme}${previewShowMaterials ? '' : '&materials=0'}`;
@@ -204,6 +210,18 @@ export function ConventionSchedule({
 
   const scheduleTitle = SCHEDULE_TITLE[language] ?? SCHEDULE_TITLE.en;
   const addEventLabel = ADD_EVENT_LABEL[language] ?? ADD_EVENT_LABEL.en;
+
+  const addButton = (date: string) => chrome && canEdit && (
+    <button
+      type="button"
+      onClick={() => onAddSession?.(date)}
+      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full text-white"
+      style={{ background: 'var(--embed-accent)' }}
+    >
+      <Plus className="w-3.5 h-3.5" />
+      {addEventLabel}
+    </button>
+  );
 
   const embedToggleButton = chrome && (
     <button
@@ -251,7 +269,7 @@ export function ConventionSchedule({
                 {event.description[language]}
               </p>
             )}
-            {isMultiDay && (
+            {isMultiDay && !isWeek && (
               <div className="flex gap-2 sm:gap-3 mt-5">
                 {sortedDates.map(date => {
                   const active = date === currentDate;
@@ -405,7 +423,7 @@ export function ConventionSchedule({
         </div>
       )}
 
-      {isCards && currentDate && (
+      {isCards && !isWeek && currentDate && (
         <h3 className="mb-3 px-1 font-bold text-lg" style={{ color: 'var(--embed-fg-heading)' }}>
           {format(new Date(`${currentDate}T00:00:00`), 'EEEE', { locale })}
           {', '}
@@ -490,26 +508,36 @@ export function ConventionSchedule({
           );
         }
 
-        if (isCards) {
+        function scopeBadge(session: Event) {
+          const scopeStyle = getScopeStyle(session.scope);
+          const scopeLabel = getScopeLabel(session.scope, language);
+          return scopeStyle && scopeLabel && (
+            <span
+              className="px-2.5 py-0.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap"
+              style={{ background: scopeStyle.badgeBg, color: scopeStyle.badgeText }}
+            >
+              {scopeLabel}
+            </span>
+          );
+        }
+
+        if (isWeek) {
           return (
-            <ScheduleCards
-              sessions={sessions}
+            <WeekDays
+              event={event}
+              allEvents={allEvents}
+              scheduleByDate={scheduleByDate}
+              dates={sortedDates}
               language={language}
               renderActions={sessionActions}
-              renderBadge={session => {
-                const scopeStyle = getScopeStyle(session.scope);
-                const scopeLabel = getScopeLabel(session.scope, language);
-                return scopeStyle && scopeLabel && (
-                  <span
-                    className="px-2.5 py-0.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap"
-                    style={{ background: scopeStyle.badgeBg, color: scopeStyle.badgeText }}
-                  >
-                    {scopeLabel}
-                  </span>
-                );
-              }}
+              renderBadge={scopeBadge}
+              renderAdd={addButton}
             />
           );
+        }
+
+        if (isCards) {
+          return <ScheduleCards sessions={sessions} language={language} renderActions={sessionActions} renderBadge={scopeBadge} />;
         }
 
         const hasScope = sessions.some(s => s.scope);
@@ -638,7 +666,7 @@ export function ConventionSchedule({
         );
       })()}
 
-      {sessions.some(s => s.scope) && (
+      {!isWeek && sessions.some(s => s.scope) && (
         <div className="flex flex-wrap gap-4 mt-4 pt-4 text-[11px]" style={{ borderTop: '1px solid var(--embed-border)', color: 'var(--embed-fg-muted)' }}>
           {sessions.some(s => s.scope === 'global') && (
             <span className="inline-flex items-center gap-2">
@@ -661,17 +689,7 @@ export function ConventionSchedule({
         </div>
       )}
 
-      {chrome && canEdit && currentDate && (
-        <button
-          type="button"
-          onClick={() => onAddSession?.(currentDate)}
-          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full text-white"
-          style={{ background: 'var(--embed-accent)' }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          {addEventLabel}
-        </button>
-      )}
+      {!isWeek && currentDate && addButton(currentDate)}
     </div>
   );
 }

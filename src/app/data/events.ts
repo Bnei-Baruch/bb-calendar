@@ -1,6 +1,7 @@
 import type { Language } from '../utils/i18n';
 import { getEventTheme, isCardsTheme } from './embedThemes';
 import { getTodayInTz } from '../utils/timezone';
+import weekEvents from './weekEvents.json';
 
 export type EventType = 'regular' | 'conference' | 'holiday' | 'special';
 
@@ -67,7 +68,49 @@ export function getIsraelToday(): string {
   return getTodayInTz();
 }
 
+/** Events (listed in weekEvents.json) whose page shows everything the calendar has in their dates. */
+export function isWeekEvent(eventId: string | undefined): boolean {
+  return !!eventId && (weekEvents as string[]).includes(eventId);
+}
+
+/** The convention that runs on this date, if any. */
+export function getConventionOn(allEvents: Event[], date: string): Event | undefined {
+  return allEvents.find(e => e.type === 'conference' && e.date <= date && (e.endDate || e.date) >= date);
+}
+
+/** What the week page lists for this viewer: like the calendar, it leaves out events not meant for the
+    language. Convention sessions stay, as on the convention's own page. */
+export function getWeekSource(allEvents: Event[], event: Event, language: Language, canEdit: boolean): Event[] {
+  if (!isWeekEvent(event.id) || canEdit) return allEvents;
+  return allEvents.filter(e => e.parentId || e.title?.[language]);
+}
+
+/** Day by day, all that happens in the week's dates, the sessions of a convention included. */
+function getWeekSchedule(allEvents: Event[], event: Event): Record<string, Event[]> {
+  const end = event.endDate || event.date;
+  const byDate: Record<string, Event[]> = {};
+  for (let d = event.date; d <= end;) {
+    byDate[d] = [];
+    const [yy, mm, dd] = d.split('-').map(Number);
+    d = new Date(Date.UTC(yy, mm - 1, dd + 1)).toISOString().split('T')[0];
+  }
+  allEvents.forEach(e => {
+    // The Israel date decides what belongs to the week; the shown date may differ in another time zone.
+    const date = rawEvent(e).date;
+    if (e.id === event.id || e.type === 'conference') return; // these name the days instead
+    if (e.endDate && e.endDate !== date) {
+      Object.keys(byDate).filter(d => d >= date && d <= e.endDate!).forEach(d => byDate[d].push(e));
+    } else if (date >= event.date && date <= end) {
+      (byDate[e.date] ??= []).push(e);
+    }
+  });
+  Object.values(byDate).forEach(list => list.sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime)));
+  return byDate;
+}
+
 export function getContainerSchedule(allEvents: Event[], event: Event): Record<string, Event[]> {
+  if (isWeekEvent(event.id)) return getWeekSchedule(allEvents, event);
+
   const isMultiDay = !!(event.endDate && event.endDate !== event.date);
   const endRange = isMultiDay ? event.endDate! : event.date;
 
@@ -123,14 +166,16 @@ export interface SessionWithDetails {
   details: Event[];
 }
 
-/** Folds sessions that run inside a longer session of the same day into that session's details. */
-export function groupSessionDetails(sessions: Event[]): SessionWithDetails[] {
+/** Folds sessions that run inside a longer session of the same day into that session's details.
+    `conventionOnly` keeps regular calendar events apart, so a day trip does not swallow the lessons. */
+export function groupSessionDetails(sessions: Event[], conventionOnly = false): SessionWithDetails[] {
+  const folds = (inner: Event, outer: Event) => (!conventionOnly || !!inner.parentId) && isInside(inner, outer);
   const groups = sessions
-    .filter(s => !sessions.some(other => isInside(s, other)))
+    .filter(s => !sessions.some(other => folds(s, other)))
     .map(session => ({ session, details: [] as Event[] }));
   sessions.forEach(s => {
     if (groups.some(g => g.session.id === s.id)) return;
-    groups.find(g => isInside(s, g.session))?.details.push(s);
+    groups.find(g => folds(s, g.session))?.details.push(s);
   });
   return groups;
 }

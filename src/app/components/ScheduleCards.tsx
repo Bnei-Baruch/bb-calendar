@@ -59,13 +59,16 @@ const HIDE_DETAILS: Record<string, string> = {
   uk: 'Сховати подробиці', tr: 'Ayrıntıları gizle', bg: 'Скрий подробностите',
 };
 
+/** "2:40" -> "02:40", as the calendar holds both. */
+const padTime = (time: string) => time.padStart(5, '0');
+
 function TimeRange({ event, className = '', color }: { event: Event; className?: string; color: string }) {
   if (!event.startTime || !event.endTime || event.startTime === event.endTime) return null;
   return (
     <span className={`inline-flex whitespace-nowrap ${className}`} style={{ color, fontVariantNumeric: 'tabular-nums' }}>
-      <span dir="ltr">{event.startTime}</span>
+      <span dir="ltr">{padTime(event.startTime)}</span>
       <span>-</span>
-      <span dir="ltr">{event.endTime}</span>
+      <span dir="ltr">{padTime(event.endTime)}</span>
     </span>
   );
 }
@@ -75,9 +78,26 @@ interface ScheduleCardsProps {
   language: Language;
   renderActions: (session: Event) => ReactNode;
   renderBadge: (session: Event) => ReactNode;
+  /** One day of a week page: special events stand out, days outside a convention are paler,
+      only convention sessions fold, and the legend is left to the page. */
+  week?: { pale: boolean };
 }
 
-export function ScheduleCards({ sessions, language, renderActions, renderBadge }: ScheduleCardsProps) {
+export function ScheduleLegend({ sessions, language }: { sessions: Event[]; language: Language }) {
+  const kinds = new Set(sessions.map(getActivityKind));
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-2 mt-5 text-sm" style={{ color: 'var(--embed-fg-muted)' }}>
+      {LEGEND_ORDER.filter(kind => kinds.has(kind)).map(kind => (
+        <span key={kind} className="inline-flex items-center gap-2">
+          <span className="w-3.5 h-3.5 rounded flex-shrink-0" style={{ background: `var(--embed-act-${kind})` }} />
+          {ACTIVITY_LABELS[kind][language] ?? ACTIVITY_LABELS[kind].en}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function ScheduleCards({ sessions, language, renderActions, renderBadge, week }: ScheduleCardsProps) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpenIds(prev => {
     const next = new Set(prev);
@@ -85,8 +105,7 @@ export function ScheduleCards({ sessions, language, renderActions, renderBadge }
     return next;
   });
 
-  const groups = groupSessionDetails(sessions);
-  const kinds = new Set(groups.map(g => getActivityKind(g.session)));
+  const groups = groupSessionDetails(sessions, !!week);
 
   return (
     <div>
@@ -111,13 +130,17 @@ export function ScheduleCards({ sessions, language, renderActions, renderBadge }
 
           const open = openIds.has(session.id);
           const detailsId = `details-${session.id}`;
+          const highlight = !!week && session.type === 'special';
+          const stripe = highlight ? 'var(--embed-act-gathering)' : `var(--embed-act-${kind === 'break' ? 'event' : kind})`;
           return (
             <div
               key={session.id}
               className="px-5 py-4 rounded-2xl"
               style={{
-                background: 'var(--embed-card-bg)',
-                borderInlineStart: `7px solid var(--embed-act-${kind === 'break' ? 'event' : kind})`,
+                background: highlight
+                  ? 'color-mix(in srgb, var(--embed-act-gathering) 18%, var(--embed-card-bg))'
+                  : 'var(--embed-card-bg)',
+                borderInlineStart: `7px solid ${week?.pale && !highlight ? `color-mix(in srgb, ${stripe} 55%, var(--embed-card-bg))` : stripe}`,
                 borderStartStartRadius: 4,
                 borderEndStartRadius: 4,
               }}
@@ -170,14 +193,7 @@ export function ScheduleCards({ sessions, language, renderActions, renderBadge }
         })}
       </div>
 
-      <div className="flex flex-wrap gap-x-4 gap-y-2 mt-5 text-sm" style={{ color: 'var(--embed-fg-muted)' }}>
-        {LEGEND_ORDER.filter(kind => kinds.has(kind)).map(kind => (
-          <span key={kind} className="inline-flex items-center gap-2">
-            <span className="w-3.5 h-3.5 rounded flex-shrink-0" style={{ background: `var(--embed-act-${kind})` }} />
-            {ACTIVITY_LABELS[kind][language] ?? ACTIVITY_LABELS[kind].en}
-          </span>
-        ))}
-      </div>
+      {!week && <ScheduleLegend sessions={groups.map(g => g.session)} language={language} />}
     </div>
   );
 }
