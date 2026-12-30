@@ -3,7 +3,7 @@ import { Link, useOutletContext } from 'react-router';
 import { Calendar, MapPin, Pencil, Trash2, Plus } from 'lucide-react';
 import { Language, useTranslation } from '../utils/i18n';
 import { useEvents } from '../context/EventsContext';
-import { Event, getIsraelToday } from '../data/events';
+import { Event, getIsraelToday, isWeekEvent } from '../data/events';
 import { isHoliday } from './HolidaysView';
 import { AddToCalendarButton } from './AddToCalendarButton';
 import { isAdmin, isAdminOrTranslator } from '../admin/AdminGuard';
@@ -95,6 +95,8 @@ export function UpcomingEventsView() {
               const days = getDays(event);
               const isSpecial = event.type === 'special';
               const isDB = !!event._db;
+              // Week events have a page of their own, so they link like a congress does
+              const hasPage = !isSpecial || isWeekEvent(event.id);
               const accent = isSpecial
                 ? { bar: 'bg-purple-500', text: 'text-purple-700 dark:text-purple-300', badge: 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300', hover: '', cal: 'text-purple-500', calText: 'text-purple-600 dark:text-purple-300' }
                 : { bar: 'bg-blue-500',   text: 'text-blue-700 dark:text-blue-300',     badge: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300',       hover: 'group-hover:text-blue-600 dark:group-hover:text-blue-400', cal: 'text-blue-500', calText: 'text-blue-600 dark:text-blue-300' };
@@ -174,7 +176,7 @@ export function UpcomingEventsView() {
                         )}
                       </>
                     )}
-                    {!isSpecial && (
+                    {hasPage && (
                       <div className="text-gray-300 dark:text-gray-600 group-hover:text-blue-400 transition-colors">
                         {isRTL
                           ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -186,7 +188,7 @@ export function UpcomingEventsView() {
                 </>
               );
 
-              return isSpecial ? (
+              return !hasPage ? (
                 <div key={event.id} className="flex items-center gap-4 px-4 py-3 sm:px-5 sm:py-4">
                   {inner}
                 </div>
