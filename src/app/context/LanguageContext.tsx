@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
-import { Language } from '../utils/i18n';
+import { Language, translations } from '../utils/i18n';
 
 interface LanguageContextType {
   language: Language;
@@ -10,7 +10,11 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(
-    () => (localStorage.getItem('language') as Language) || 'he'
+    () => {
+      // Anything else on this address may have written the key; an unknown value would crash the page.
+      const saved = localStorage.getItem('language');
+      return saved && Object.hasOwn(translations, saved) ? (saved as Language) : 'he';
+    }
   );
 
   const handleSetLanguage = (lang: Language) => {
