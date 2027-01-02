@@ -60,7 +60,7 @@ export function WeekDays({
                   <span className="block text-sm mt-0.5" style={{ color: 'var(--embed-card-head-sub)' }}>
                     {day.toLocaleDateString(language, { weekday: 'long' })}
                     {', '}
-                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(day, 'dd.MM.yyyy')}</span>
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(day, 'dd.M.yyyy')}</span>
                   </span>
                 </span>
                 <span className="flex-shrink-0" style={{ color: 'var(--embed-card-head-sub)' }}>

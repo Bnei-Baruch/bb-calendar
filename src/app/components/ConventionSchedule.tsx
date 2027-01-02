@@ -104,13 +104,13 @@ function getScopeLabel(scope: Event['scope'], language: Language): string | null
 
 function formatDateRange(startStr: string, endStr: string | undefined): string {
   const start = new Date(`${startStr}T00:00:00`);
-  if (!endStr || endStr === startStr) return format(start, 'dd.MM.yyyy');
+  if (!endStr || endStr === startStr) return format(start, 'dd.M.yyyy');
   const end = new Date(`${endStr}T00:00:00`);
   const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
-  if (sameMonth) return `${format(start, 'dd')}-${format(end, 'dd.MM.yyyy')}`;
+  if (sameMonth) return `${format(start, 'dd')}-${format(end, 'dd.M.yyyy')}`;
   const sameYear = start.getFullYear() === end.getFullYear();
-  if (sameYear) return `${format(start, 'dd.MM')}-${format(end, 'dd.MM.yyyy')}`;
-  return `${format(start, 'dd.MM.yyyy')}-${format(end, 'dd.MM.yyyy')}`;
+  if (sameYear) return `${format(start, 'dd.M')}-${format(end, 'dd.M.yyyy')}`;
+  return `${format(start, 'dd.M.yyyy')}-${format(end, 'dd.M.yyyy')}`;
 }
 
 interface ConventionScheduleProps {
@@ -286,7 +286,7 @@ export function ConventionSchedule({
                         : { background: 'var(--embed-card-head-tab)', color: 'var(--embed-card-head-sub)' }}
                     >
                       <div className="text-xs sm:text-sm">{format(d, 'EEEE', { locale })}</div>
-                      <div className="text-xs sm:text-lg font-bold mt-0.5 whitespace-nowrap" dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(d, 'dd.MM.yyyy')}</div>
+                      <div className="text-xs sm:text-lg font-bold mt-0.5 whitespace-nowrap" dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(d, 'dd.M.yyyy')}</div>
                     </button>
                   );
                 })}
@@ -416,7 +416,7 @@ export function ConventionSchedule({
                   : { border: '1px solid var(--embed-border)', background: 'var(--embed-bg-surface)', color: 'var(--embed-fg-heading)' }}
               >
                 <div className="text-xs font-semibold" style={{ color: active ? 'var(--embed-tab-active-sub)' : 'var(--embed-fg-subtle)' }}>{format(d, 'EEEE', { locale })}</div>
-                <div className="text-lg font-bold mt-0.5 whitespace-nowrap" dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(d, 'dd.MM.yyyy')}</div>
+                <div className="text-lg font-bold mt-0.5 whitespace-nowrap" dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(d, 'dd.M.yyyy')}</div>
               </button>
             );
           })}
@@ -427,7 +427,7 @@ export function ConventionSchedule({
         <h3 className="mb-3 px-1 font-bold text-lg" style={{ color: 'var(--embed-fg-heading)' }}>
           {format(new Date(`${currentDate}T00:00:00`), 'EEEE', { locale })}
           {', '}
-          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(new Date(`${currentDate}T00:00:00`), 'dd.MM.yyyy')}</span>
+          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(new Date(`${currentDate}T00:00:00`), 'dd.M.yyyy')}</span>
         </h3>
       )}
 
@@ -440,7 +440,7 @@ export function ConventionSchedule({
         >
           {format(new Date(`${currentDate}T00:00:00`), 'EEEE', { locale })}
           {', '}
-          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(new Date(`${currentDate}T00:00:00`), 'dd.MM.yyyy')}</span>
+          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{format(new Date(`${currentDate}T00:00:00`), 'dd.M.yyyy')}</span>
         </div>
       )}
 
